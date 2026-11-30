@@ -220,7 +220,7 @@ def:pub Nutrition(
                 <div className="nutrition-panel">
                     <h2>Meal photo estimates</h2>
                     <p>
-                        Choose a meal or snack photo to estimate its nutrients and calories with Gemini.
+                        Choose a meal or snack photo to estimate its nutrients and calories with Gemini. Photos are sent to Google for analysis. Accuracy has not been validated: hidden ingredients and portion sizes can change the result. Review and correct the estimate before adding it to intake.
                     </p>
                     <label className={"nutrition-picker is-dragging" if dragging else "nutrition-picker"}
                         onDragOver={drag_over}
@@ -279,7 +279,7 @@ def:pub Nutrition(
                             }}
                         >
                             <div>
-                                <small>Calories consumed</small>
+                                <small>Food logged</small>
                                 <strong>{intake}</strong>
                                 <span>{"of " + str(target) + " kcal"}</span>
                             </div>
@@ -296,7 +296,7 @@ def:pub Nutrition(
                             <div>
                                 <span aria-hidden="true">🔥</span>
                                 <strong>{burned}</strong>
-                                <span>Total Calories Burned</span>
+                                <span>Activity energy estimate</span>
                                 <small>{"Workouts: ≈ " + str(energy["workouts"]) + " · Logged: " + str(energy["logged"]) + " kcal"}</small>
                             </div>
                         </div>
