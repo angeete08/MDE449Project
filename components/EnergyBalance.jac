@@ -1,7 +1,7 @@
 import from ..services.nutrition { daily_food }
 import from ..workout_rules { day_energy }
 
-def:pub EnergyBalance(day: str, state: dict[str, any], logs: list[dict[str, any]]) -> JsxElement {
+def:pub EnergyBalance(day: str, state: dict[str, any], logs: list[dict[str, any]], target: int) -> JsxElement {
     has intake: int = 0, ready: bool = False, error: str = "";
     async def load() {
         try {
@@ -13,13 +13,12 @@ def:pub EnergyBalance(day: str, state: dict[str, any], logs: list[dict[str, any]
     }
     async can with entry { await load(); }
     energy = day_energy(state, day, logs);
-    net = intake - energy["total"];
-    return <section className="nutrition-panel today-energy" data-tour="today-energy" aria-label="Today's Energy Balance">
-        <div className="scale-labels"><h2>Today's Energy Balance</h2><time>{day}</time></div>
+    return <section className="nutrition-panel today-energy" data-tour="today-energy" aria-label="Today's nutrition and activity">
+        <div className="scale-labels"><h2>Today's nutrition and activity</h2><time>{day}</time></div>
         <div className="energy-flow">
-            <div><strong>{str(intake) if ready else "—"}</strong>Energy (In)</div><span>→</span>
-            <div><strong>{energy["total"]}</strong>Energy (Out)</div><span>→</span>
-            <div><strong>{(("+" if net > 0 else "") + str(net)) if ready else "—"}</strong>Net Value</div>
+            <div><strong>{str(intake) if ready else "—"}</strong>Food logged</div>
+            <div><strong>{str(target)}</strong>Your daily target</div>
+            <div><strong>{energy["total"]}</strong>Activity energy estimate</div>
         </div>
         <div className="energy-breakdown" role="status"><span>{"Checked workouts: ≈ " + str(energy["workouts"]) + " kcal"}</span><span>{"Logged activities: " + str(energy["logged"]) + " kcal"}</span><strong>{"Total activity energy: " + str(energy["total"]) + " kcal"}</strong></div>
         <p className="text-xs text-muted-foreground">All values in kcal for this date only. Activity energy combines checked workouts and separately logged activities; resting energy is not included. Log checked workouts only once.</p>

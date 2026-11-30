@@ -415,7 +415,72 @@ def:pub DashboardApp(mobile: bool = False) -> JsxElement {
                         </Card>
                     </TabsContent>
                     <TabsContent value="today" className="flex flex-col gap-6 pt-2">
-                        <EnergyBalance day={local_today()} state={plan_state} logs={[{"date": row.date, "calories_burned": row.calories_burned} for row in logs]}/>
+                        <Card>
+                            <CardHeader>
+                                <CardTitle>
+                                    {today.title
+                                        if today is not None
+                                        else "No session in your saved plan for today"}
+                                </CardTitle>
+                                <CardDescription>
+                                    {today.date
+                                        if today is not None
+                                        else "Check the Plan tab for your scheduled week."}
+                                </CardDescription>
+                            </CardHeader>
+                            <CardContent className="flex flex-col gap-3">
+                                {if today is not None {
+                                    <WorkoutChecklist exercises={today.exercises} completed={today.completed} locked={busy or today.date > local_today()} logged_kcal={logged_energy(today.date)} onToggle={lambda (exercise: int, checked: bool) { toggle_exercise((today as PlanDay).order, exercise, checked); }}/>
+                                    if today.is_rest {
+                                        <p>
+                                            Rest and recover. Optional gentle stretching if it feels good.
+                                        </p>
+                                    } elif today.feedback {
+                                        <Badge variant="secondary">
+                                            Workout logged
+                                        </Badge>
+                                    } else {
+                                        <p className="text-sm text-muted-foreground">
+                                            How did your workout feel?
+                                        </p>
+                                        <div className="flex flex-wrap gap-2">
+                                            <Button
+                                                variant="outline"
+                                                disabled={busy}
+                                                onClick={lambda { handle_feedback(
+                                                    str((today as PlanDay).order),
+                                                    "too_easy"
+                                                ); }}
+                                            >
+                                                Too easy
+                                            </Button>
+                                            <Button
+                                                variant="outline"
+                                                disabled={busy}
+                                                onClick={lambda { handle_feedback(
+                                                    str((today as PlanDay).order),
+                                                    "just_right"
+                                                ); }}
+                                            >
+                                                Just right
+                                            </Button>
+                                            <Button
+                                                variant="outline"
+                                                disabled={busy}
+                                                onClick={lambda { handle_feedback(
+                                                    str((today as PlanDay).order),
+                                                    "too_hard"
+                                                ); }}
+                                            >
+                                                Too hard
+                                            </Button>
+                                        </div>
+                                    }
+                                }}
+                            </CardContent>
+                        </Card>
+
+                        <EnergyBalance target={p.calorie_target} day={local_today()} state={plan_state} logs={[{"date": row.date, "calories_burned": row.calories_burned} for row in logs]}/>
                         {if today is None {
                             <Card>
                                 <CardContent className="flex flex-col gap-3 pt-6">
@@ -424,6 +489,7 @@ def:pub DashboardApp(mobile: bool = False) -> JsxElement {
                                 </CardContent>
                             </Card>
                         }}
+                        <details className="rounded-xl border p-4"><summary>Activity, weekly goal and movement breaks</summary>
                         <div className="grid gap-6 md:grid-cols-2">
                             <Card>
                                 <CardHeader>
@@ -554,70 +620,6 @@ def:pub DashboardApp(mobile: bool = False) -> JsxElement {
                         </Card>
                         <Card>
                             <CardHeader>
-                                <CardTitle>
-                                    {today.title
-                                        if today is not None
-                                        else "No session in your saved plan for today"}
-                                </CardTitle>
-                                <CardDescription>
-                                    {today.date
-                                        if today is not None
-                                        else "Check the Plan tab for your scheduled week."}
-                                </CardDescription>
-                            </CardHeader>
-                            <CardContent className="flex flex-col gap-3">
-                                {if today is not None {
-                                    <WorkoutChecklist exercises={today.exercises} completed={today.completed} locked={busy or today.date > local_today()} logged_kcal={logged_energy(today.date)} onToggle={lambda (exercise: int, checked: bool) { toggle_exercise((today as PlanDay).order, exercise, checked); }}/>
-                                    if today.is_rest {
-                                        <p>
-                                            Rest and recover. Optional gentle stretching if it feels good.
-                                        </p>
-                                    } elif today.feedback {
-                                        <Badge variant="secondary">
-                                            Workout logged
-                                        </Badge>
-                                    } else {
-                                        <p className="text-sm text-muted-foreground">
-                                            How did your workout feel?
-                                        </p>
-                                        <div className="flex flex-wrap gap-2">
-                                            <Button
-                                                variant="outline"
-                                                disabled={busy}
-                                                onClick={lambda { handle_feedback(
-                                                    str((today as PlanDay).order),
-                                                    "too_easy"
-                                                ); }}
-                                            >
-                                                Too easy
-                                            </Button>
-                                            <Button
-                                                variant="outline"
-                                                disabled={busy}
-                                                onClick={lambda { handle_feedback(
-                                                    str((today as PlanDay).order),
-                                                    "just_right"
-                                                ); }}
-                                            >
-                                                Just right
-                                            </Button>
-                                            <Button
-                                                variant="outline"
-                                                disabled={busy}
-                                                onClick={lambda { handle_feedback(
-                                                    str((today as PlanDay).order),
-                                                    "too_hard"
-                                                ); }}
-                                            >
-                                                Too hard
-                                            </Button>
-                                        </div>
-                                    }
-                                }}
-                            </CardContent>
-                        </Card>
-                        <Card>
-                            <CardHeader>
                                 <CardTitle>A little room to move</CardTitle>
                                 <CardDescription>
                                     An optional break based on sitting time you enter.
@@ -659,6 +661,7 @@ def:pub DashboardApp(mobile: bool = False) -> JsxElement {
                                 }}
                             </CardContent>
                         </Card>
+                    </details>
                     </TabsContent>
                     <TabsContent value="plan" data-tour="plan" className="flex flex-col gap-4 pt-2">
                         {p.health_conditions.strip() and <aside className="injury-reminder" role="note">
