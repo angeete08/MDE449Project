@@ -1,3 +1,4 @@
+import from .ProfileUse { ProfileUse }
 import from "@jac/runtime" { useNavigate }
 import from "@hugeicons/react" { HugeiconsIcon }
 import from "@hugeicons/core-free-icons" {
@@ -208,6 +209,7 @@ def:pub OnboardingWizard(mobile: bool = False) -> JsxElement {
                             ][step - 1]}
                         </Badge>
                     </div>
+                    <ProfileUse/>
                     <Progress value={(step * 25) as int}/>
                 </div>
                 <div

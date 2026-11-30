@@ -89,6 +89,7 @@ def:pub Landing() -> JsxElement {
                                     />
                                 </Button>
                             </Link>
+                            <Link to="/sample"><Button size="lg" variant="outline">Explore a sample week</Button></Link>
                             <Link to="/app">
                                 <Button size="lg" variant="outline">
                                     Open my dashboard

@@ -40,6 +40,7 @@ import from services.stride {
 import "./styles/global.css";
 import from "@jac/runtime" { Router, Routes, Route, AuthGuard }
 import from .components.Landing { Landing }
+import from .components.SampleWeek { SampleWeek }
 import from .components.LoginPage { LoginPage }
 import from .components.OnboardingWizard { OnboardingWizard }
 import from .components.DashboardApp { DashboardApp }
@@ -55,6 +56,7 @@ def:pub app() -> JsxElement {
             <Routes>
                 <Route path="/offline" element={<OfflineApp/>}/>
                 <Route path="/" element={<Landing/>}/>
+                <Route path="/sample" element={<SampleWeek/>}/>
                 <Route path="/login" element={<LoginPage/>}/>
                 <Route path="/mobile-login" element={<LoginPage mobile={True}/>}/>
                 <Route element={<AuthGuard redirect="/login"/>}>
