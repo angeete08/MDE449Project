@@ -2,6 +2,7 @@ import from "react" { createElement }
 import from ..planning_rules { generate_week, meal_catalog }
 import from ..workout_rules { completed_indices }
 import from ..routine_rules { routine_week }
+import from ..plan_changes { apply_changes, is_skipped }
 
 def:pub shift_day(stamp: str, days: int) -> str {
     d: any = new(Date, stamp + "T12:00:00Z");
@@ -15,7 +16,8 @@ def:pub offline_week(previous: any) -> any {
     archived: any = JSON.parse(JSON.stringify(previous));
     del archived["history"];
     upcoming: any = state.upcoming or [];
-    del archived["upcoming"];
+    # Browser deletion of a missing key raises, so optional fields are checked first.
+    if archived.upcoming { del archived["upcoming"]; }
     history = state.history;
     history.push(archived);
     target = shift_day(previous.start_date, 7);
@@ -29,7 +31,7 @@ def:pub offline_week(previous: any) -> any {
         }
     }
     state.history = history;
-    del state["upcoming"];
+    if state.upcoming { del state["upcoming"]; }
     if len(upcoming) > 0 { state.upcoming = upcoming; }
     browser_crypto: any = globalThis.crypto;
     state.week_id = browser_crypto.randomUUID();
@@ -39,6 +41,8 @@ def:pub offline_week(previous: any) -> any {
     state.starting_offsets = JSON.parse(JSON.stringify(state.offsets));
     state.feedback = {};
     state.completed = {};
+    # Swaps, moves and skips belong to the week they were made in.
+    if state.changes { del state["changes"]; }
     state.plan = generate_week(state.profile, state.offsets.strength, state.offsets.cardio);
     if state.routine { state.plan = routine_week(state.profile, state.routine, state.offsets.strength, state.offsets.cardio); }
     for item in state.plan { item.date = shift_day(state.start_date, item.index); }
@@ -52,7 +56,7 @@ def:pub offline_feedback(previous: any, index: int, rating: str) -> any {
     if index < 0 or index > 6 or rating not in ["easy", "right", "hard"] {
         raise ValueError("Invalid workout rating.");
     }
-    if state.plan[index].rest or state.feedback[str(index)] or state.plan[index].date > today_stamp() {
+    if is_skipped(state, index) or state.plan[index].rest or state.feedback[str(index)] or state.plan[index].date > today_stamp() {
         raise ValueError( "This workout cannot be rated again.");
     }
     kind = "cardio" if state.plan[index].title == "Cardio & mobility" else "strength";
@@ -61,6 +65,7 @@ def:pub offline_feedback(previous: any, index: int, rating: str) -> any {
     state.offsets[kind] = max(-4, min(4, state.offsets[kind] + delta));
     updated: any = generate_week(state.profile, state.offsets.strength, state.offsets.cardio);
     if state.routine { updated = routine_week(state.profile, state.routine, state.offsets.strength, state.offsets.cardio); }
+    updated = apply_changes(updated, state.changes or {});
     for i in range(index + 1, 7) {
         same = (updated[i]["title"] == "Cardio & mobility") == (kind == "cardio");
         if before != state.offsets[kind] and not updated[i]["rest"] and same and not state.feedback[str(i)] and not completed_indices(state, state.plan[i]) {

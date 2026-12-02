@@ -1,4 +1,5 @@
 import from ..workout_rules { completed_indices, day_energy }
+import from ..plan_changes { is_skipped }
 
 def:pub ProgressCalendar(state: dict[str, any], logs: list[dict[str, any]] = []) -> JsxElement {
     has selected: str = "";
@@ -18,7 +19,7 @@ def:pub ProgressCalendar(state: dict[str, any], logs: list[dict[str, any]] = [])
             energy = day_energy(state, day["date"], logs);
             <article key={day["date"]} className={"calendar-day" + (" complete" if count > 0 and len(done) == count else "")}>
                 <strong>{day["day"][:3]}</strong><time>{day["date"]}</time><span>{day["title"]}</span>
-                <b>{"Rest" if day["rest"] else str(len(done)) + "/" + str(count) + " complete"}</b>
+                <b>{"Rest" if day["rest"] else "Skipped" if is_skipped(week, int(day["index"])) else str(len(done)) + "/" + str(count) + " complete"}</b>
                 <small>{"Workouts: ≈ " + str(energy["workouts"]) + " kcal"}</small>
                 <small>{"Logged activities: " + str(energy["logged"]) + " kcal"}</small>
                 <strong>{"Total: " + str(energy["total"]) + " kcal"}</strong>

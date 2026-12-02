@@ -45,10 +45,11 @@ import from .ChatCoach { ChatCoach }
 import from .ChatHistory { ChatHistory }
 import from .WorkoutChecklist { WorkoutChecklist }
 import from .ProgressCalendar { ProgressCalendar }
+import from .PlanChanges { PlanChanges, MissedWorkouts }
 import from .Walkthrough { Walkthrough }
 import from .EnergyBalance { EnergyBalance }
 import from ..workout_rules { day_energy }
-import from ..services.stride { set_exercise_completed }
+import from ..services.stride { set_exercise_completed, swap_plan_exercise, move_plan_workout, skip_plan_workout }
 import from ..pdf_export { download_plan_pdf }
 
 # All date comparisons and week totals use this browser-local calendar date.
@@ -139,6 +140,36 @@ def:pub DashboardApp(mobile: bool = False) -> JsxElement {
             plan_state = await get_plan_state();
             message = "Exercise completion saved. Estimated calories updated.";
         } except Exception { message = "Could not save completion. Reload if your workout week changed."; }
+        finally { busy = False; }
+    }
+
+    async def after_plan_edit(days: list[PlanDay], note: str) {
+        plan = days;
+        plan_state = await get_plan_state();
+        message = note;
+    }
+
+    async def swap_one(day: int, exercise: int, name: str) {
+        if busy { return; }
+        busy = True;
+        try { await after_plan_edit(await swap_plan_exercise(str(plan_state["week_id"]), day, exercise, name, local_today()), "Exercise swapped for this week."); }
+        except Exception { message = "Could not swap that exercise. Reload if your workout week changed."; }
+        finally { busy = False; }
+    }
+
+    async def move_one(day: int, target: int) {
+        if busy { return; }
+        busy = True;
+        try { await after_plan_edit(await move_plan_workout(str(plan_state["week_id"]), day, target, local_today()), "Workout moved for this week."); }
+        except Exception { message = "Could not move that workout. Started or rated workouts stay on their day."; }
+        finally { busy = False; }
+    }
+
+    async def skip_one(day: int, skipped: bool) {
+        if busy { return; }
+        busy = True;
+        try { await after_plan_edit(await skip_plan_workout(str(plan_state["week_id"]), day, skipped, local_today()), "Workout skipped. You can undo this in Plan." if skipped else "Skip undone."); }
+        except Exception { message = "Could not change that workout. Started or rated workouts cannot be skipped."; }
         finally { busy = False; }
     }
 
@@ -430,11 +461,13 @@ def:pub DashboardApp(mobile: bool = False) -> JsxElement {
                             </CardHeader>
                             <CardContent className="flex flex-col gap-3">
                                 {if today is not None {
-                                    <WorkoutChecklist exercises={today.exercises} completed={today.completed} locked={busy or today.date > local_today()} logged_kcal={logged_energy(today.date)} onToggle={lambda (exercise: int, checked: bool) { toggle_exercise((today as PlanDay).order, exercise, checked); }}/>
+                                    <WorkoutChecklist exercises={today.exercises} completed={today.completed} locked={busy or today.skipped or today.date > local_today()} logged_kcal={logged_energy(today.date)} onToggle={lambda (exercise: int, checked: bool) { toggle_exercise((today as PlanDay).order, exercise, checked); }}/>
                                     if today.is_rest {
                                         <p>
                                             Rest and recover. Optional gentle stretching if it feels good.
                                         </p>
+                                    } elif today.skipped {
+                                        <Badge variant="secondary">Skipped</Badge>
                                     } elif today.feedback {
                                         <Badge variant="secondary">
                                             Workout logged
@@ -476,10 +509,11 @@ def:pub DashboardApp(mobile: bool = False) -> JsxElement {
                                             </Button>
                                         </div>
                                     }
+                                    <PlanChanges day={today as PlanDay} plan={plan} today={local_today()} busy={busy} onSwap={swap_one} onMove={move_one} onSkip={skip_one}/>
                                 }}
                             </CardContent>
                         </Card>
-
+                        <MissedWorkouts plan={plan} today={local_today()} busy={busy} onMove={move_one} onSkip={skip_one}/>
                         <EnergyBalance target={p.calorie_target} day={local_today()} state={plan_state} logs={[{"date": row.date, "calories_burned": row.calories_burned} for row in logs]}/>
                         {if today is None {
                             <Card>
@@ -713,7 +747,7 @@ def:pub DashboardApp(mobile: bool = False) -> JsxElement {
                                                 {"Rest"
                                                     if d.is_rest
                                                     else (
-                                                        "Complete"
+                                                        "Skipped" if d.skipped else "Complete"
                                                             if len(d.completed) == len(d.exercises)
                                                             else "Workout"
                                                     )}
@@ -724,9 +758,9 @@ def:pub DashboardApp(mobile: bool = False) -> JsxElement {
                                         </CardDescription>
                                     </CardHeader>
                                     <CardContent className="flex flex-col gap-3">
-                                        <WorkoutChecklist exercises={d.exercises} completed={d.completed} locked={busy or d.date > local_today()} logged_kcal={logged_energy(d.date)} onToggle={lambda (exercise: int, checked: bool) { toggle_exercise(d.order, exercise, checked); }}/>
+                                        <WorkoutChecklist exercises={d.exercises} completed={d.completed} locked={busy or d.skipped or d.date > local_today()} logged_kcal={logged_energy(d.date)} onToggle={lambda (exercise: int, checked: bool) { toggle_exercise(d.order, exercise, checked); }}/>
                                         {if not d.is_rest
-                                            and not d.feedback
+                                            and not d.feedback and not d.skipped
                                             and d.date <= local_today() {
                                             <div className="flex flex-wrap gap-1">
                                                 <Button
@@ -761,6 +795,7 @@ def:pub DashboardApp(mobile: bool = False) -> JsxElement {
                                                 </Button>
                                             </div>
                                         }}
+                                        <PlanChanges day={d} plan={plan} today={local_today()} busy={busy} onSwap={swap_one} onMove={move_one} onSkip={skip_one}/>
                                         {d.is_rest
                                             and <p
                                                 className="text-sm text-muted-foreground"

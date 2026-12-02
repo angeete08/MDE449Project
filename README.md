@@ -184,3 +184,9 @@ Today puts workouts first and separates food intake, the user-entered target and
 All 22 catalog movements link to specific instruction pages or demonstrations through a shared catalog. External resources require internet; walking/mobility pages show example movements, and the machine leg curl link demonstrates the seated variant. Instruction sources are StrengthLog exercise pages, NHS exercise guidance and NASM's bird-dog demonstration. They do not validate Stride's planning effectiveness or calorie accuracy. Photo analysis still requires the configured provider and an explicit upload; the upload panel explains cloud processing, unvalidated accuracy and review/correction.
 
 Validation and remaining limits: [November 30 feedback validation](docs/nov30-feedback-validation.md).
+
+## Swaps and missed workouts
+
+In **Today** or **Plan**, open **Change (day)'s workout** to swap an unchecked exercise for a listed alternative (each shows the equipment it needs), move an unstarted workout to a rest day from today onward, or skip it. Today also lists earlier unlogged workouts under **Catch up at your pace**. Skips can be undone.
+
+Edits apply to the current week only and need a connection; the Offline workspace shows them and keeps them through ratings and sync. Checked exercises cannot be swapped, and started or rated workouts cannot be moved or skipped. Edits are stored in an optional `changes` field that the server validates against the generated plan (`plan_changes.jac`). Alternatives come from Stride's existing 22-exercise catalog and are grouped by general area; they are not medical or injury guidance. A seven-day week has no rest day to move a workout to, and swaps do not shorten a session.

@@ -7,6 +7,7 @@ import from ..pdf_export { download_plan_pdf }
 import from .WorkoutChecklist { WorkoutChecklist }
 import from .ProgressCalendar { ProgressCalendar }
 import from ..workout_rules { completed_indices, change_completion, day_energy }
+import from ..plan_changes { is_skipped }
 
 # The offline page intentionally does not require a live auth check: the user
 # explicitly opted into a readable copy on this device. Server replay always authenticates.
@@ -247,9 +248,9 @@ def:pub OfflineApp() -> JsxElement {
                     <button onClick={lambda { try { download_plan_pdf(working_state); } except Exception { message = "Could not export the saved PDF."; } }}>Download saved plan PDF</button>
                     {working_state.plan.map(lambda (day: any) { return <article key={day.date}>
                         <h3>{day.day + " · " + day.date + " · " + day.title}</h3>
-                        <WorkoutChecklist exercises={day.exercises} completed={completed_indices(working_state, day)} locked={busy or day.date > today_stamp()} logged_kcal={day_energy(working_state, str(day.date), working_logs)["logged"]} onToggle={lambda (exercise: int, checked: bool) { toggle_exercise(int(day.index), exercise, checked); }}/>
-                        <p>{"Saved rating: " + (working_state.feedback[str(day.index)] or "not logged")}</p>
-                        {not day.rest and day.date <= today_stamp() and not working_state.feedback[str(day.index)] and <div className="offline-actions">
+                        <WorkoutChecklist exercises={day.exercises} completed={completed_indices(working_state, day)} locked={busy or day.date > today_stamp() or is_skipped(working_state, int(day.index))} logged_kcal={day_energy(working_state, str(day.date), working_logs)["logged"]} onToggle={lambda (exercise: int, checked: bool) { toggle_exercise(int(day.index), exercise, checked); }}/>
+                        <p>{"Skipped this week" if is_skipped(working_state, int(day.index)) else "Saved rating: " + (working_state.feedback[str(day.index)] or "not logged")}</p>
+                        {not day.rest and not is_skipped(working_state, int(day.index)) and day.date <= today_stamp() and not working_state.feedback[str(day.index)] and <div className="offline-actions">
                             <button disabled={busy} onClick={lambda { rate(day, "easy"); }}>Too easy · draft</button>
                             <button disabled={busy} onClick={lambda { rate(day, "right"); }}>Just right · draft</button>
                             <button disabled={busy} onClick={lambda { rate(day, "hard"); }}>Too hard · draft</button>
@@ -263,7 +264,7 @@ def:pub OfflineApp() -> JsxElement {
                     <button onClick={lambda { show_break = sitting.isdigit() and 60 <= int(sitting) <= 1440; message = "A break is suggested at 60–1440 minutes of entered sitting time."; }}>Check break</button>
                     {show_break and <p>1 minute: stand or change position comfortably. 1 minute: gentle shoulder rolls. 1 minute: easy walking or seated ankle circles. Skip movements that feel uncomfortable.</p>}
                 </section>
-                <p>Sign-in, profile changes, AI Coach and videos need a connection. Your saved workouts, meal ideas, activity logs, goals, history, next-week planning and PDF export work locally. Food logging requires the server. No automatic background syncing occurs.</p>
+                <p>Sign-in, profile changes, exercise swaps, moved or skipped workouts, AI Coach and videos need a connection. Your saved workouts, meal ideas, activity logs, goals, history, next-week planning and PDF export work locally. Food logging requires the server. No automatic background syncing occurs.</p>
             </>
         }
     </main>;
