@@ -1,4 +1,5 @@
 """Portable completion and illustrative energy estimates; never calorie targets."""
+import from plan_changes { is_skipped }
 
 def exercise_minutes(exercise: dict[str, any]) -> float {
     if exercise.get("duration") { return float(exercise["duration"]); }
@@ -49,6 +50,7 @@ def change_completion(week: dict[str, any], index: int, exercise: int, checked: 
     if isinstance(index, bool) or index not in range(7) { raise ValueError("Choose a valid workout day."); }
     day = week["plan"][index];
     if day["rest"] or day["date"] > today { raise ValueError("Only scheduled workouts through today can be completed."); }
+    if is_skipped(week, index) { raise ValueError("Undo the skip before completing this workout."); }
     if isinstance(exercise, bool) or exercise not in range(len(day["exercises"])) or not isinstance(checked, bool) {
         raise ValueError("Choose a valid exercise and completion value.");
     }

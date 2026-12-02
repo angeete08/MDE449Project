@@ -481,3 +481,12 @@
 .tour-guide { display: flex; flex-direction: column; overflow: hidden; }
 .tour-guide-body { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 .tour-guide-heading, .tour-guide-navigation, .tour-guide-skip { flex-shrink: 0; }
+
+/* This-week plan edits: swaps, moves and skips */
+.plan-changes { font-size: .875rem; display: flex; flex-direction: column; gap: .6rem; }
+details.plan-changes:not([open]) { display: block; }
+.plan-changes summary { cursor: pointer; text-decoration: underline; }
+.plan-changes label { display: flex; flex-direction: column; gap: .25rem; margin-top: .5rem; }
+.plan-changes select, .plan-changes button { border: 1px solid var(--border); border-radius: .6rem; padding: .5rem .7rem; background: var(--card); max-width: 100%; min-height: 2.5rem; margin-top: .4rem; }
+.missed-workouts { border: 1px solid var(--border); border-radius: 1rem; padding: 1rem; background: var(--card); }
+.missed-workouts h2 { font-weight: 700; font-size: 1.05rem; }

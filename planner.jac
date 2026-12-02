@@ -7,6 +7,7 @@ import from uuid { uuid4, UUID }
 import from planning_rules { validate_profile, generate_week, meal_catalog }
 import from workout_rules { completed_indices }
 import from routine_rules { routine_week }
+import from plan_changes { apply_changes, clean_changes, is_skipped, swap_options }
 
 def meal_ideas(diet: str, calories: int) -> list[dict[str, any]] {
     target = max(250, min(700, calories // 4));
@@ -109,6 +110,12 @@ def make_state(p: dict[str, any], start_date: str = "", inherited: dict[str, any
     return {"schema_version": 2, "week_id": str(uuid4()), "start_date": start, "end_date": (date.fromisoformat(start) + timedelta(days=6)).isoformat(), "source_week": source_week, "legacy_dates": False, "profile": clean, "offsets": level, "starting_offsets": copy.deepcopy(level), "feedback": {}, "plan": date_plan(generate_week(clean, level["strength"], level["cardio"]), start), "meals": meal_ideas(clean["diet"], clean["calories"]), "history": []};
 }
 
+# The generated week before this week's swaps, moves and skips.
+def base_plan(week: dict[str, any], level: dict[str, any]) -> list[dict[str, any]] {
+    if "routine" in week { return date_plan(routine_week(week["profile"], week["routine"], level["strength"], level["cardio"]), week["start_date"]); }
+    return date_plan(generate_week(week["profile"], level["strength"], level["cardio"]), week["start_date"]);
+}
+
 # A snapshot has no nested history. Old workout amounts are retained exactly.
 def validate_week(state: dict[str, any], migration_date: str = "") -> dict[str, any] {
     profile = validate_profile(state.get("profile", {}));
@@ -144,8 +151,15 @@ def validate_week(state: dict[str, any], migration_date: str = "") -> dict[str, 
             if not isinstance(value, str) or len(value) > 1000 { raise ValueError("Invalid routine note."); }
             if value { settings[key] = value; }
         }
-        clean["plan"] = date_plan(routine_week(profile, settings, level["strength"], level["cardio"]), clean["start_date"]);
         clean["routine"] = settings;
+        clean["plan"] = base_plan(clean, level);
+    }
+    if "changes" in state {
+        changes = clean_changes(state["changes"], clean["plan"]);
+        if changes {
+            clean["plan"] = apply_changes(clean["plan"], changes);
+            clean["changes"] = changes;
+        }
     }
     feedback = state.get("feedback", {});
     plan = state.get("plan", []);
@@ -188,6 +202,9 @@ def validate_week(state: dict[str, any], migration_date: str = "") -> dict[str, 
             if len(values) != len(set(values)) { raise ValueError("Duplicate exercise completion."); }
         }
         clean["completed"] = copy.deepcopy(done);
+    }
+    for index in clean.get("changes", {}).get("skipped", []) {
+        if str(index) in feedback or completed_indices(clean, clean["plan"][index]) { raise ValueError("A logged workout cannot be skipped."); }
     }
     clean["memory_note"] = memory_note(clean);
     del clean["history"];
@@ -272,13 +289,13 @@ def update_feedback(state: dict[str, any], index: int, rating: str) -> dict[str,
     key = str(index);
     if clean["plan"][index]["rest"] { raise ValueError("Choose a workout day."); }
     if key in clean["feedback"] { raise ValueError("This workout has already been logged."); }
+    if is_skipped(clean, index) { raise ValueError("Undo the skip before rating this workout."); }
     kind = "cardio" if clean["plan"][index]["title"] == "Cardio & mobility" else "strength";
     delta = 1 if rating == "easy" else (-1 if rating == "hard" else 0);
     before = clean["offsets"][kind];
     clean["offsets"][kind] = max(-4, min(4, before + delta));
     if before != clean["offsets"][kind] {
-        updated = date_plan(generate_week(clean["profile"], clean["offsets"]["strength"], clean["offsets"]["cardio"]), clean["start_date"]);
-        if "routine" in clean { updated = date_plan(routine_week(clean["profile"], clean["routine"], clean["offsets"]["strength"], clean["offsets"]["cardio"]), clean["start_date"]); }
+        updated = apply_changes(base_plan(clean, clean["offsets"]), clean.get("changes", {}));
         for i in range(index + 1, 7) {
             same_kind = (updated[i]["title"] == "Cardio & mobility") == (kind == "cardio");
             if not updated[i]["rest"] and same_kind and str(i) not in clean["feedback"] and not completed_indices(clean, clean["plan"][i]) { clean["plan"][i] = updated[i]; }
@@ -286,6 +303,76 @@ def update_feedback(state: dict[str, any], index: int, rating: str) -> dict[str,
     }
     clean["feedback"][key] = rating;
     return clean;
+}
+
+# Edits to the current week only. Each returns a fully validated copy; logged work never changes.
+def open_workout(state: dict[str, any], index: int) -> dict[str, any] {
+    if not isinstance(index, int) or isinstance(index, bool) or index not in range(7) or state["plan"][index]["rest"] { raise ValueError("Choose a workout day."); }
+    if str(index) in state["feedback"] { raise ValueError("This workout has already been logged."); }
+    return state["plan"][index];
+}
+
+def with_changes(clean: dict[str, any], changes: dict[str, any]) -> dict[str, any] {
+    base = base_plan(clean, clean["offsets"]);
+    checked = clean_changes(changes, base);
+    plan = apply_changes(base, checked);
+    # Each workout keeps its saved amounts, wherever it now sits.
+    slots = checked.get("slots", list(range(7)));
+    old_slots = clean.get("changes", {}).get("slots", list(range(7)));
+    for (i, day) in enumerate(plan) {
+        saved = clean["plan"][old_slots.index(slots[i])];
+        for (j, exercise) in enumerate(day["exercises"]) {
+            metric = "duration" if "duration" in exercise else "reps";
+            exercise[metric] = saved["exercises"][j][metric];
+        }
+    }
+    # Pin legacy rating-implied completion before any day is rearranged.
+    done = {str(d["index"]): completed_indices(clean, d) for d in clean["plan"]};
+    result: dict[str, any] = {**clean, "plan": plan, "completed": done, "changes": checked};
+    return validate_state(result);
+}
+
+def swap_exercise(state: dict[str, any], index: int, exercise: int, name: str, today: str) -> dict[str, any] {
+    clean = validate_state(state);
+    day = open_workout(clean, index);
+    if day["date"] < today { raise ValueError("Move a missed workout to another day before swapping its exercises."); }
+    if not isinstance(exercise, int) or isinstance(exercise, bool) or exercise not in range(len(day["exercises"])) { raise ValueError("Choose a valid exercise."); }
+    if exercise in completed_indices(clean, day) { raise ValueError("Completed exercises stay unchanged."); }
+    names = [e["name"] for e in day["exercises"]];
+    if name not in swap_options(names[exercise], names) { raise ValueError("Choose a listed alternative exercise."); }
+    changes = copy.deepcopy(clean.get("changes", {}));
+    swaps = changes.get("swaps", {});
+    swaps[str(index)] = {**swaps.get(str(index), {}), str(exercise): name};
+    changes["swaps"] = swaps;
+    return with_changes(clean, changes);
+}
+
+def move_workout(state: dict[str, any], index: int, target: int, today: str) -> dict[str, any] {
+    clean = validate_state(state);
+    day = open_workout(clean, index);
+    if completed_indices(clean, day) { raise ValueError("A started workout stays on its day."); }
+    if not isinstance(target, int) or isinstance(target, bool) or target not in range(7) or not clean["plan"][target]["rest"] { raise ValueError("Choose a rest day this week."); }
+    if clean["plan"][target]["date"] < today { raise ValueError("Choose today or a later rest day."); }
+    changes = copy.deepcopy(clean.get("changes", {}));
+    slots = changes.get("slots", list(range(7)));
+    (slots[index], slots[target]) = (slots[target], slots[index]);
+    changes["slots"] = slots;
+    swaps = changes.get("swaps", {});
+    if str(index) in swaps { swaps[str(target)] = swaps.pop(str(index)); }
+    changes["swaps"] = swaps;
+    changes["skipped"] = [i for i in changes.get("skipped", []) if i != index];
+    return with_changes(clean, changes);
+}
+
+def skip_workout(state: dict[str, any], index: int, skipped: bool) -> dict[str, any] {
+    clean = validate_state(state);
+    day = open_workout(clean, index);
+    if not isinstance(skipped, bool) { raise ValueError("Choose skip or undo."); }
+    if skipped and completed_indices(clean, day) { raise ValueError("A started workout cannot be skipped."); }
+    changes = copy.deepcopy(clean.get("changes", {}));
+    others = [i for i in changes.get("skipped", []) if i != index];
+    changes["skipped"] = others + [index] if skipped else others;
+    return with_changes(clean, changes);
 }
 
 def:pub create_plan(profile: dict[str, any], previous: dict[str, any] | None = None, start_date: str = "") -> dict[str, any] {

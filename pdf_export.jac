@@ -1,5 +1,6 @@
 """Client-side, selectable-text PDF export of the current plan."""
 import from "jspdf" { jsPDF }
+import from plan_changes { is_skipped }
 
 def:pub build_plan_pdf(state: dict[str, any]) -> any {
     doc = new(jsPDF, {"unit": "pt", "format": "a4", "compress": True});
@@ -66,7 +67,7 @@ def:pub build_plan_pdf(state: dict[str, any]) -> any {
         y = 308 + i * 27;
         if i % 2 == 0 { box(38, y, 519, 27, "#ffffff"); }
         rating = state["feedback"][str(day["index"])];
-        label = "Rest day" if day["rest"] else ("Logged - " + ratings[rating] if rating else "Not logged");
+        label = "Rest day" if day["rest"] else "Skipped" if is_skipped(state, int(day["index"])) else ("Logged - " + ratings[rating] if rating else "Not logged");
         text(day["day"], 51, y + 18, 9, True);
         text(day["title"], 150, y + 18, 9);
         text(label, 403, y + 18, 8, False, muted);
@@ -105,7 +106,7 @@ def:pub build_plan_pdf(state: dict[str, any]) -> any {
             doc.line(x + 14, ey + 6, x + 239, ey + 6);
         }
         rating = state["feedback"][str(day["index"])];
-        text("Logged: " + ratings[rating] if rating else "Not logged yet", x + 14, y + 173, 9, True, muted);
+        text("Skipped" if is_skipped(state, int(day["index"])) else "Logged: " + ratings[rating] if rating else "Not logged yet", x + 14, y + 173, 9, True, muted);
     }
     paragraph("Move slowly and choose a comfortable resistance or pace. Workout examples are for demonstration. Pause exercise if it causes pain. Rest days: take the day off, with optional gentle stretching.", 38, 756, 519, 8);
     return doc;

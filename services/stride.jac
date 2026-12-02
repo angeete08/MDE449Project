@@ -15,7 +15,8 @@ import from datetime { date, timedelta, date as CalendarDate }
 import from datetime { datetime }
 import from zoneinfo { ZoneInfo }
 import from chat_rules { rolling_chat }
-import from planner { validate_profile, create_plan, update_feedback, meal_video, current_week_state, preview_week_state }
+import from planner { validate_profile, create_plan, update_feedback, meal_video, current_week_state, preview_week_state, swap_exercise, move_workout, skip_workout }
+import from plan_changes { is_skipped }
 import from workout_rules { completed_indices, completed_kcal, change_completion }
 
 node Profile {
@@ -57,6 +58,7 @@ obj PlanDay {
 
     has feedback: str = "";
     has completed: list[int] = [];
+    has skipped: bool = False;
 }
 
 node FoodEntry {
@@ -246,7 +248,8 @@ def plan_days(state: dict[str, any]) -> list[PlanDay] {
                 order=item["index"],
                 minutes=minutes,
                 feedback=state["feedback"].get(str(item["index"]), "")
-                , completed=completed_indices(state, item), calories=completed_kcal(state, item)
+                , completed=completed_indices(state, item), calories=completed_kcal(state, item),
+                skipped=is_skipped(state, item["index"])
             )
         );
     }
@@ -308,6 +311,31 @@ def:priv set_exercise_completed(week_id: str, day: int, exercise: int, checked: 
         p.plan_json = json.dumps(state);
         return plan_days(state);
     }
+}
+
+# Swaps, moves and skips affect the open week only. The planner validates every edit.
+def editable_state(week_id: str, today: str) -> dict[str, any] {
+    state = get_plan_state();
+    if state["week_id"] != week_id { raise ValueError("Your week changed. Reload before editing."); }
+    if abs((calendar_date(today) - CalendarDate.today()).days) > 1 { raise ValueError("Check your device date."); }
+    return state;
+}
+
+def save_edit(state: dict[str, any]) -> list[PlanDay] {
+    require_profile().plan_json = json.dumps(state);
+    return plan_days(state);
+}
+
+def:priv swap_plan_exercise(week_id: str, day: int, exercise: int, name: str, today: str) -> list[PlanDay] {
+    with MUTATION_LOCK { return save_edit(swap_exercise(editable_state(week_id, today), day, exercise, name, today)); }
+}
+
+def:priv move_plan_workout(week_id: str, day: int, target: int, today: str) -> list[PlanDay] {
+    with MUTATION_LOCK { return save_edit(move_workout(editable_state(week_id, today), day, target, today)); }
+}
+
+def:priv skip_plan_workout(week_id: str, day: int, skipped: bool, today: str) -> list[PlanDay] {
+    with MUTATION_LOCK { return save_edit(skip_workout(editable_state(week_id, today), day, skipped)); }
 }
 
 def:priv finish_walkthrough() -> bool {
