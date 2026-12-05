@@ -46,10 +46,11 @@ import from .ChatHistory { ChatHistory }
 import from .WorkoutChecklist { WorkoutChecklist }
 import from .ProgressCalendar { ProgressCalendar }
 import from .PlanChanges { PlanChanges, MissedWorkouts }
+import from .WeeklyCheckIn { WeeklyCheckIn }
 import from .Walkthrough { Walkthrough }
 import from .EnergyBalance { EnergyBalance }
 import from ..workout_rules { day_energy }
-import from ..services.stride { set_exercise_completed, swap_plan_exercise, move_plan_workout, skip_plan_workout }
+import from ..services.stride { set_exercise_completed, swap_plan_exercise, move_plan_workout, skip_plan_workout, save_weekly_checkin }
 import from ..pdf_export { download_plan_pdf }
 
 # All date comparisons and week totals use this browser-local calendar date.
@@ -170,6 +171,17 @@ def:pub DashboardApp(mobile: bool = False) -> JsxElement {
         busy = True;
         try { await after_plan_edit(await skip_plan_workout(str(plan_state["week_id"]), day, skipped, local_today()), "Workout skipped. You can undo this in Plan." if skipped else "Skip undone."); }
         except Exception { message = "Could not change that workout. Started or rated workouts cannot be skipped."; }
+        finally { busy = False; }
+    }
+
+    async def answer_checkin(answer: str) {
+        if busy { return; }
+        busy = True;
+        try {
+            plan_state = await save_weekly_checkin(str(plan_state["week_id"]), answer, local_today());
+            week_preview = {};
+            message = "Weekly check-in saved.";
+        } except Exception { message = "Could not save your check-in. Reload if your workout week changed."; }
         finally { busy = False; }
     }
 
@@ -514,6 +526,7 @@ def:pub DashboardApp(mobile: bool = False) -> JsxElement {
                             </CardContent>
                         </Card>
                         <MissedWorkouts plan={plan} today={local_today()} busy={busy} onMove={move_one} onSkip={skip_one}/>
+                        <WeeklyCheckIn state={plan_state} today={local_today()} busy={busy} onAnswer={answer_checkin}/>
                         <EnergyBalance target={p.calorie_target} day={local_today()} state={plan_state} logs={[{"date": row.date, "calories_burned": row.calories_burned} for row in logs]}/>
                         {if today is None {
                             <Card>

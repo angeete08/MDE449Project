@@ -15,7 +15,7 @@ import from datetime { date, timedelta, date as CalendarDate }
 import from datetime { datetime }
 import from zoneinfo { ZoneInfo }
 import from chat_rules { rolling_chat }
-import from planner { validate_profile, create_plan, update_feedback, meal_video, current_week_state, preview_week_state, swap_exercise, move_workout, skip_workout }
+import from planner { validate_profile, create_plan, update_feedback, meal_video, current_week_state, preview_week_state, swap_exercise, move_workout, skip_workout, save_checkin }
 import from plan_changes { is_skipped }
 import from workout_rules { completed_indices, completed_kcal, change_completion }
 
@@ -336,6 +336,14 @@ def:priv move_plan_workout(week_id: str, day: int, target: int, today: str) -> l
 
 def:priv skip_plan_workout(week_id: str, day: int, skipped: bool, today: str) -> list[PlanDay] {
     with MUTATION_LOCK { return save_edit(skip_workout(editable_state(week_id, today), day, skipped)); }
+}
+
+def:priv save_weekly_checkin(week_id: str, answer: str, today: str) -> dict[str, any] {
+    with MUTATION_LOCK {
+        state = save_checkin(editable_state(week_id, today), answer, today);
+        require_profile().plan_json = json.dumps(state);
+        return state;
+    }
 }
 
 def:priv finish_walkthrough() -> bool {

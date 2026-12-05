@@ -490,3 +490,13 @@ details.plan-changes:not([open]) { display: block; }
 .plan-changes select, .plan-changes button { border: 1px solid var(--border); border-radius: .6rem; padding: .5rem .7rem; background: var(--card); max-width: 100%; min-height: 2.5rem; margin-top: .4rem; }
 .missed-workouts { border: 1px solid var(--border); border-radius: 1rem; padding: 1rem; background: var(--card); }
 .missed-workouts h2 { font-weight: 700; font-size: 1.05rem; }
+
+/* Weekly check-in on Today */
+.weekly-checkin { border: 1px solid var(--border); border-radius: 1rem; padding: 1rem; background: var(--card); display: flex; flex-direction: column; gap: .5rem; font-size: .875rem; }
+.weekly-checkin h2 { font-weight: 700; font-size: 1.05rem; }
+.weekly-checkin .checkin-summary { font-size: 1rem; font-weight: 600; }
+.weekly-checkin legend { font-weight: 600; margin-bottom: .4rem; }
+.checkin-choices { display: flex; flex-wrap: wrap; gap: .5rem; }
+.checkin-choices button { border: 1px solid var(--border); border-radius: .6rem; padding: .5rem .8rem; min-height: 2.5rem; background: var(--card); }
+.checkin-choices button[aria-pressed="true"] { background: #eff8dd; border-color: #84aa2a; color: #254311; font-weight: 600; }
+.weekly-checkin .checkin-fine-print { font-size: .75rem; color: var(--muted-foreground); }

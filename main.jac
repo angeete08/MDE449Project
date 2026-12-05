@@ -33,6 +33,7 @@ import from services.stride {
     swap_plan_exercise,
     move_plan_workout,
     skip_plan_workout,
+    save_weekly_checkin,
     finish_walkthrough,
     Profile,
     PlanDay,

@@ -8,6 +8,7 @@ import from planning_rules { validate_profile, generate_week, meal_catalog }
 import from workout_rules { completed_indices }
 import from routine_rules { routine_week }
 import from plan_changes { apply_changes, clean_changes, is_skipped, swap_options }
+import from weekly_checkin { CHECKIN_ANSWERS, next_offsets }
 
 def meal_ideas(diet: str, calories: int) -> list[dict[str, any]] {
     target = max(250, min(700, calories // 4));
@@ -203,6 +204,15 @@ def validate_week(state: dict[str, any], migration_date: str = "") -> dict[str, 
         }
         clean["completed"] = copy.deepcopy(done);
     }
+    if "checkin" in state {
+        checkin = state["checkin"];
+        if not isinstance(checkin, dict) or set(checkin) != {"answer", "date"} or checkin["answer"] not in CHECKIN_ANSWERS
+            or not isinstance(checkin["date"], str) or not clean["start_date"] <= checkin["date"] <= clean["end_date"] {
+            raise ValueError("Invalid weekly check-in.");
+        }
+        date.fromisoformat(checkin["date"]);
+        clean["checkin"] = {"answer": checkin["answer"], "date": checkin["date"]};
+    }
     for index in clean.get("changes", {}).get("skipped", []) {
         if str(index) in feedback or completed_indices(clean, clean["plan"][index]) { raise ValueError("A logged workout cannot be skipped."); }
     }
@@ -263,7 +273,7 @@ def current_week_state(profile: dict[str, any], previous: dict[str, any], today:
     } else {
         # Never inherit difficulty from a week that has not happened yet.
         source = past[-1] if past else None;
-        selected = make_state(profile, target, (source["offsets"] as dict[str, any]) if source else None, str(source["start_date"]) if source else "");
+        selected = make_state(profile, target, next_offsets(source) if source else None, str(source["start_date"]) if source else "");
         selected.pop("history");
     }
     selected["history"] = past;
@@ -278,7 +288,7 @@ def preview_week_state(profile: dict[str, any], previous: dict[str, any], today:
     for week in (current.get("upcoming", []) as list[dict[str, any]]) {
         if week["start_date"] == target { return copy.deepcopy(week); }
     }
-    preview = make_state(profile, target, current["offsets"] as dict[str, any], str(current["start_date"]));
+    preview = make_state(profile, target, next_offsets(current), str(current["start_date"]));
     preview["memory_note"] = memory_note(preview);
     return preview;
 }
@@ -373,6 +383,13 @@ def skip_workout(state: dict[str, any], index: int, skipped: bool) -> dict[str, 
     others = [i for i in changes.get("skipped", []) if i != index];
     changes["skipped"] = others + [index] if skipped else others;
     return with_changes(clean, changes);
+}
+
+def save_checkin(state: dict[str, any], answer: str, today: str) -> dict[str, any] {
+    clean = validate_state(state);
+    if answer not in CHECKIN_ANSWERS { raise ValueError("Choose a check-in answer."); }
+    if not clean["start_date"] <= today <= clean["end_date"] { raise ValueError("Check in during this week."); }
+    return validate_state({**clean, "checkin": {"answer": answer, "date": today}});
 }
 
 def:pub create_plan(profile: dict[str, any], previous: dict[str, any] | None = None, start_date: str = "") -> dict[str, any] {
