@@ -190,3 +190,12 @@ Validation and remaining limits: [November 30 feedback validation](docs/nov30-fe
 In **Today** or **Plan**, open **Change (day)'s workout** to swap an unchecked exercise for a listed alternative (each shows the equipment it needs), move an unstarted workout to a rest day from today onward, or skip it. Today also lists earlier unlogged workouts under **Catch up at your pace**. Skips can be undone.
 
 Edits apply to the current week only and need a connection; the Offline workspace shows them and keeps them through ratings and sync. Checked exercises cannot be swapped, and started or rated workouts cannot be moved or skipped. Edits are stored in an optional `changes` field that the server validates against the generated plan (`plan_changes.jac`). Alternatives come from Stride's existing 22-exercise catalog and are grouped by general area; they are not medical or injury guidance. A seven-day week has no rest day to move a workout to, and swaps do not shorten a session.
+
+## Weekly check-in
+
+Today shows a **Weekly check-in** during the current week: workouts done, started and skipped, your difficulty ratings, and the question "Is this plan working for you?" Answers can change until Sunday and are kept with the week's history.
+
+- **Yes, it's working:** next week starts where your ratings left it.
+- **It's too much / It's too easy:** next week starts one step easier or harder (1 rep per set and 2 cardio minutes), within Stride's existing limits.
+
+This week's workouts never change, and a next week that is already saved is not regenerated. The answer is a stated preference; Stride does not measure fitness or assess health. Logic: `weekly_checkin.jac`; tests: `checkin_tests.jac`.

@@ -3,6 +3,7 @@ import from ..planning_rules { generate_week, meal_catalog }
 import from ..workout_rules { completed_indices }
 import from ..routine_rules { routine_week }
 import from ..plan_changes { apply_changes, is_skipped }
+import from ..weekly_checkin { next_offsets }
 
 def:pub shift_day(stamp: str, days: int) -> str {
     d: any = new(Date, stamp + "T12:00:00Z");
@@ -38,11 +39,13 @@ def:pub offline_week(previous: any) -> any {
     state.source_week = previous.start_date;
     state.start_date = shift_day(previous.start_date, 7);
     state.end_date = shift_day(state.start_date, 6);
+    state.offsets = next_offsets(previous);
     state.starting_offsets = JSON.parse(JSON.stringify(state.offsets));
     state.feedback = {};
     state.completed = {};
     # Swaps, moves and skips belong to the week they were made in.
     if state.changes { del state["changes"]; }
+    if state.checkin { del state["checkin"]; }
     state.plan = generate_week(state.profile, state.offsets.strength, state.offsets.cardio);
     if state.routine { state.plan = routine_week(state.profile, state.routine, state.offsets.strength, state.offsets.cardio); }
     for item in state.plan { item.date = shift_day(state.start_date, item.index); }

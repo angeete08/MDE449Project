@@ -1,5 +1,6 @@
 import from ..workout_rules { completed_indices, day_energy }
 import from ..plan_changes { is_skipped }
+import from ..weekly_checkin { week_summary }
 
 def:pub ProgressCalendar(state: dict[str, any], logs: list[dict[str, any]] = []) -> JsxElement {
     has selected: str = "";
@@ -11,6 +12,7 @@ def:pub ProgressCalendar(state: dict[str, any], logs: list[dict[str, any]] = [])
             {for w in weeks { <option key={w["week_id"]} value={w["start_date"]}>{"Week of " + w["start_date"]}</option> }}
         </select></label></div>
         <p>Checked exercises record progress. Difficulty feedback is separate. Saved future weeks become editable when you open that calendar week.</p>
+        {week.get("checkin") and <p>{"Check-in: " + {"working": "plan was working", "too_hard": "too much", "too_easy": "too easy"}[week["checkin"]["answer"]] + " · " + str(week_summary(week)["done"]) + " of " + str(week_summary(week)["planned"]) + " workouts done"}</p>}
         {week.get("routine", {}).get("goal_note") and <p>{"Confirmed goal: " + week["routine"]["goal_note"]}</p>}
         {week.get("routine", {}).get("constraints") and <aside className="injury-reminder"><strong>Your movement reminder</strong><p>{week["routine"]["constraints"] + " · Adjust effort or skip movements as needed. This note is not interpreted medically."}</p></aside>}
         <div className="calendar-grid">{for day in week["plan"] {
