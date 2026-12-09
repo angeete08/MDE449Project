@@ -18,7 +18,7 @@ def:pub FitnessApp -> JsxElement {
     async def loadMealVideos(meals: list[dict[str, any]]) -> None {
         try {
             videos: dict[str, any] = {};
-            for meal in meals { videos[meal["name"]] = await meal_video(meal["name"], meal["detail"]); }
+            for meal in meals { videos[meal["name"]] = await meal_video(meal["name"]); }
             mealVideos = videos;
         } except Exception {
             status = "Recipe videos are unavailable right now. Recipe links remain available.";
