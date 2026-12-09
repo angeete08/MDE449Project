@@ -723,7 +723,7 @@ def:pub DashboardApp(mobile: bool = False) -> JsxElement {
                             <h2 className="text-lg font-semibold">
                                 {"Week of " + str(plan_state.get("start_date", ""))}
                             </h2>
-                            <div className="flex gap-2">
+                            <div className="flex flex-wrap gap-2">
                                 <Button
                                     variant="outline"
                                     disabled={busy}
