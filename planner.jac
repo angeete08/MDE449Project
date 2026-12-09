@@ -10,13 +10,17 @@ import from routine_rules { routine_week }
 import from plan_changes { apply_changes, clean_changes, is_skipped, swap_options }
 import from weekly_checkin { CHECKIN_ANSWERS, next_offsets }
 
-def meal_ideas(diet: str, calories: int) -> list[dict[str, any]] {
+# Saved plans arrive as JSON from storage and the browser. validate_state checks
+# every field at runtime, so this alias names that boundary instead of repeating any.
+type PlanJson = dict[str, any];
+
+def meal_ideas(diet: str, calories: int) -> list[PlanJson] {
     target = max(250, min(700, calories // 4));
     pool = meal_catalog(diet);
     preferred = [meal for meal in pool if abs(meal["calories"] - target) <= 220];
     choices = preferred if len(preferred) >= 3 else pool;
     available = copy.deepcopy(choices);
-    selected: list[dict[str, any]] = [];
+    selected: list[PlanJson] = [];
     while len(selected) < 3 {
         index = int(random.random() * len(available));
         selected.append(available.pop(index));
@@ -24,10 +28,10 @@ def meal_ideas(diet: str, calories: int) -> list[dict[str, any]] {
     return selected;
 }
 
-def validate_meals(diet: str, meals: any) -> list[dict[str, any]] {
+def validate_meals(diet: str, meals: object) -> list[PlanJson] {
     if not isinstance(meals, list) or len(meals) != 3 { raise ValueError("Invalid saved meals."); }
     catalog = meal_catalog(diet);
-    cleaned: list[dict[str, any]] = [];
+    cleaned: list[PlanJson] = [];
     names: list[str] = [];
     for meal in meals {
         if not isinstance(meal, dict) or meal.get("name") in names { raise ValueError("Invalid saved meals."); }
@@ -39,7 +43,7 @@ def validate_meals(diet: str, meals: any) -> list[dict[str, any]] {
     return cleaned;
 }
 
-def:pub meal_video(meal: str, detail: str) -> dict[str, any] {
+def:pub meal_video(meal: str) -> PlanJson {
     videos = {
         "Greek yogurt oat bowl": ("2vMCN-2v578", "Greek Yogurt Oatmeal Recipe", "101,321 views"),
         "Chickpea quinoa salad": ("uQ-G9Hb-H8s", "Quinoa and Chickpea salad Recipe | High Protein Vegetarian and Vegan Meal Ideas", "54,190 views"),
@@ -80,8 +84,8 @@ def monday(value: str = "") -> str {
     return (day - timedelta(days=day.weekday())).isoformat();
 }
 
-def offsets(value: dict[str, any]) -> dict[str, any] {
-    result: dict[str, any] = {};
+def offsets(value: PlanJson) -> PlanJson {
+    result: PlanJson = {};
     for key in ["strength", "cardio"] {
         number = value.get(key);
         if not isinstance(number, int) or isinstance(number, bool) or abs(number) > 4 { raise ValueError("Invalid saved difficulty."); }
@@ -90,12 +94,12 @@ def offsets(value: dict[str, any]) -> dict[str, any] {
     return result;
 }
 
-def date_plan(plan: list[dict[str, any]], start: str) -> list[dict[str, any]] {
+def date_plan(plan: list[PlanJson], start: str) -> list[PlanJson] {
     for (i, day) in enumerate(plan) { day["date"] = (date.fromisoformat(start) + timedelta(days=i)).isoformat(); }
     return plan;
 }
 
-def memory_note(week: dict[str, any]) -> str {
+def memory_note(week: PlanJson) -> str {
     start = week["starting_offsets"];
     source = week["source_week"];
     prefix = "Starting baseline. ";
@@ -104,7 +108,7 @@ def memory_note(week: dict[str, any]) -> str {
     return prefix + "Strength starts at " + str(10 + start["strength"]) + " reps per set; cardio starts at " + str(20 + start["cardio"] * 2) + " minutes. Previous ratings are not counted again.";
 }
 
-def make_state(p: dict[str, any], start_date: str = "", inherited: dict[str, any] | None = None, source_week: str = "") -> dict[str, any] {
+def make_state(p: PlanJson, start_date: str = "", inherited: PlanJson | None = None, source_week: str = "") -> PlanJson {
     clean = validate_profile(p);
     start = monday(start_date);
     level = offsets(inherited) if inherited is not None else {"strength": 0, "cardio": 0};
@@ -112,16 +116,16 @@ def make_state(p: dict[str, any], start_date: str = "", inherited: dict[str, any
 }
 
 # The generated week before this week's swaps, moves and skips.
-def base_plan(week: dict[str, any], level: dict[str, any]) -> list[dict[str, any]] {
+def base_plan(week: PlanJson, level: PlanJson) -> list[PlanJson] {
     if "routine" in week { return date_plan(routine_week(week["profile"], week["routine"], level["strength"], level["cardio"]), week["start_date"]); }
     return date_plan(generate_week(week["profile"], level["strength"], level["cardio"]), week["start_date"]);
 }
 
 # A snapshot has no nested history. Old workout amounts are retained exactly.
-def validate_week(state: dict[str, any], migration_date: str = "") -> dict[str, any] {
+def validate_week(state: PlanJson, migration_date: str = "") -> PlanJson {
     profile = validate_profile(state.get("profile", {}));
     legacy = "schema_version" not in state;
-    level: dict[str, any] = {};
+    level: PlanJson = {};
     if legacy {
         old_offset = state.get("offset", 0);
         level = offsets({"strength": old_offset, "cardio": old_offset});
@@ -221,7 +225,7 @@ def validate_week(state: dict[str, any], migration_date: str = "") -> dict[str, 
     return clean;
 }
 
-def validate_state(state: dict[str, any], migration_date: str = "") -> dict[str, any] {
+def validate_state(state: PlanJson, migration_date: str = "") -> PlanJson {
     clean = validate_week(state, migration_date);
     history = state.get("history", []);
     if not isinstance(history, list) { raise ValueError("Invalid saved history."); }
@@ -241,7 +245,7 @@ def validate_state(state: dict[str, any], migration_date: str = "") -> dict[str,
     # Omit the optional field when empty to preserve existing saved snapshots.
     upcoming = state.get("upcoming", []);
     if not isinstance(upcoming, list) { raise ValueError("Invalid upcoming weeks."); }
-    future: list[dict[str, any]] = [];
+    future: list[PlanJson] = [];
     previous = str(clean["start_date"]);
     for item in upcoming {
         if not isinstance(item, dict) or "history" in item or "upcoming" in item { raise ValueError("Invalid upcoming snapshot."); }
@@ -257,17 +261,17 @@ def validate_state(state: dict[str, any], migration_date: str = "") -> dict[str,
 
 # Calendar navigation is separate from sequential creation used by the legacy UI.
 # This function is idempotent for the same week and never discards a saved week.
-def current_week_state(profile: dict[str, any], previous: dict[str, any], today: str) -> dict[str, any] {
+def current_week_state(profile: PlanJson, previous: PlanJson, today: str) -> PlanJson {
     target = monday(today);
     old = validate_state(previous);
-    weeks = old.pop("history") as list[dict[str, any]];
-    weeks.extend(old.pop("upcoming", []) as list[dict[str, any]]);
+    weeks = old.pop("history") as list[PlanJson];
+    weeks.extend(old.pop("upcoming", []) as list[PlanJson]);
     weeks.append(old);
-    weeks.sort(key=lambda (week: dict[str, any]) { return str(week["start_date"]); });
+    weeks.sort(key=lambda (week: PlanJson) { return str(week["start_date"]); });
     past = [week for week in weeks if str(week["start_date"]) < target];
     future = [week for week in weeks if str(week["start_date"]) > target];
     matches = [week for week in weeks if week["start_date"] == target];
-    selected: dict[str, any] = {};
+    selected: PlanJson = {};
     if matches {
         selected = matches[0];
     } else {
@@ -282,10 +286,10 @@ def current_week_state(profile: dict[str, any], previous: dict[str, any], today:
     return selected;
 }
 
-def preview_week_state(profile: dict[str, any], previous: dict[str, any], today: str) -> dict[str, any] {
+def preview_week_state(profile: PlanJson, previous: PlanJson, today: str) -> PlanJson {
     current = current_week_state(profile, previous, today);
     target = (date.fromisoformat(str(current["start_date"])) + timedelta(days=7)).isoformat();
-    for week in (current.get("upcoming", []) as list[dict[str, any]]) {
+    for week in (current.get("upcoming", []) as list[PlanJson]) {
         if week["start_date"] == target { return copy.deepcopy(week); }
     }
     preview = make_state(profile, target, next_offsets(current), str(current["start_date"]));
@@ -293,7 +297,7 @@ def preview_week_state(profile: dict[str, any], previous: dict[str, any], today:
     return preview;
 }
 
-def update_feedback(state: dict[str, any], index: int, rating: str) -> dict[str, any] {
+def update_feedback(state: PlanJson, index: int, rating: str) -> PlanJson {
     clean = validate_state(state);
     if not isinstance(index, int) or isinstance(index, bool) or not 0 <= index <= 6 or rating not in ["easy", "right", "hard"] { raise ValueError("Invalid workout feedback."); }
     key = str(index);
@@ -316,13 +320,13 @@ def update_feedback(state: dict[str, any], index: int, rating: str) -> dict[str,
 }
 
 # Edits to the current week only. Each returns a fully validated copy; logged work never changes.
-def open_workout(state: dict[str, any], index: int) -> dict[str, any] {
+def open_workout(state: PlanJson, index: int) -> PlanJson {
     if not isinstance(index, int) or isinstance(index, bool) or index not in range(7) or state["plan"][index]["rest"] { raise ValueError("Choose a workout day."); }
     if str(index) in state["feedback"] { raise ValueError("This workout has already been logged."); }
     return state["plan"][index];
 }
 
-def with_changes(clean: dict[str, any], changes: dict[str, any]) -> dict[str, any] {
+def with_changes(clean: PlanJson, changes: PlanJson) -> PlanJson {
     base = base_plan(clean, clean["offsets"]);
     checked = clean_changes(changes, base);
     plan = apply_changes(base, checked);
@@ -338,11 +342,11 @@ def with_changes(clean: dict[str, any], changes: dict[str, any]) -> dict[str, an
     }
     # Pin legacy rating-implied completion before any day is rearranged.
     done = {str(d["index"]): completed_indices(clean, d) for d in clean["plan"]};
-    result: dict[str, any] = {**clean, "plan": plan, "completed": done, "changes": checked};
+    result: PlanJson = {**clean, "plan": plan, "completed": done, "changes": checked};
     return validate_state(result);
 }
 
-def swap_exercise(state: dict[str, any], index: int, exercise: int, name: str, today: str) -> dict[str, any] {
+def swap_exercise(state: PlanJson, index: int, exercise: int, name: str, today: str) -> PlanJson {
     clean = validate_state(state);
     day = open_workout(clean, index);
     if day["date"] < today { raise ValueError("Move a missed workout to another day before swapping its exercises."); }
@@ -357,7 +361,7 @@ def swap_exercise(state: dict[str, any], index: int, exercise: int, name: str, t
     return with_changes(clean, changes);
 }
 
-def move_workout(state: dict[str, any], index: int, target: int, today: str) -> dict[str, any] {
+def move_workout(state: PlanJson, index: int, target: int, today: str) -> PlanJson {
     clean = validate_state(state);
     day = open_workout(clean, index);
     if completed_indices(clean, day) { raise ValueError("A started workout stays on its day."); }
@@ -374,7 +378,7 @@ def move_workout(state: dict[str, any], index: int, target: int, today: str) -> 
     return with_changes(clean, changes);
 }
 
-def skip_workout(state: dict[str, any], index: int, skipped: bool) -> dict[str, any] {
+def skip_workout(state: PlanJson, index: int, skipped: bool) -> PlanJson {
     clean = validate_state(state);
     day = open_workout(clean, index);
     if not isinstance(skipped, bool) { raise ValueError("Choose skip or undo."); }
@@ -385,14 +389,14 @@ def skip_workout(state: dict[str, any], index: int, skipped: bool) -> dict[str, 
     return with_changes(clean, changes);
 }
 
-def save_checkin(state: dict[str, any], answer: str, today: str) -> dict[str, any] {
+def save_checkin(state: PlanJson, answer: str, today: str) -> PlanJson {
     clean = validate_state(state);
     if answer not in CHECKIN_ANSWERS { raise ValueError("Choose a check-in answer."); }
     if not clean["start_date"] <= today <= clean["end_date"] { raise ValueError("Check in during this week."); }
     return validate_state({**clean, "checkin": {"answer": answer, "date": today}});
 }
 
-def:pub create_plan(profile: dict[str, any], previous: dict[str, any] | None = None, start_date: str = "") -> dict[str, any] {
+def:pub create_plan(profile: PlanJson, previous: PlanJson | None = None, start_date: str = "") -> PlanJson {
     try {
         state = make_state(profile, start_date);
         if previous {
@@ -405,14 +409,14 @@ def:pub create_plan(profile: dict[str, any], previous: dict[str, any] | None = N
     } except (ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError) as error { return {"ok": False, "message": str(error)}; }
 }
 
-def:pub submit_feedback(state: dict[str, any], index: int, rating: str) -> dict[str, any] {
+def:pub submit_feedback(state: PlanJson, index: int, rating: str) -> PlanJson {
     try {
         updated = update_feedback(state, index, rating);
         return {"ok": True, "state": updated, "message": "Workout logged. Only later unlogged workouts of the same type may change. Your saved difficulty will carry into the next week."};
     } except (ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError) as error { return {"ok": False, "message": str(error)}; }
 }
 
-def:pub restore_plan(state: dict[str, any], migration_date: str = "") -> dict[str, any] {
+def:pub restore_plan(state: PlanJson, migration_date: str = "") -> PlanJson {
     try { return {"ok": True, "state": validate_state(state, migration_date), "message": "Your current week and workout history are restored."}; }
     except (ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError) { return {"ok": False, "message": "Saved data could not be restored. It has not been overwritten. Retry loading, or explicitly clear saved data to start over."}; }
 }

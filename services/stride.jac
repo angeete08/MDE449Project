@@ -498,7 +498,7 @@ def:priv meal_plan() -> list[dict[str, any]] {
             "name": m["name"],
             "calories": m["calories"],
             "detail": m["detail"],
-            "video": meal_video(m["name"], m["detail"])
+            "video": meal_video(m["name"])
         } for (i, m) in enumerate(catalog[:3])
     ];
 }
